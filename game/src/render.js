@@ -117,17 +117,49 @@ function drawOrbs(ctx, world) {
     ctx.arc(orb.x - r * 0.25, orb.y - r * 0.25, r * 0.4, 0, Math.PI * 2);
     ctx.fill();
     if (risky) {
-      ctx.strokeStyle = `rgba(255, 93, 122, ${0.55 + 0.35 * Math.sin(orb.pulse * 2)})`;
-      ctx.lineWidth = 2;
+      // Connector to the nearest wisp: the ring alone says "danger",
+      // the line says WHY this orb pays triple — it sits beside a wisp.
+      const near = nearestWisp(world, orb);
+      if (near) {
+        ctx.strokeStyle = 'rgba(255, 93, 122, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(orb.x, orb.y);
+        ctx.lineTo(near.x, near.y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(255, 93, 122, ${0.75 + 0.25 * Math.sin(orb.pulse * 2)})`;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(orb.x, orb.y, r + 7, 0, Math.PI * 2);
+      ctx.arc(orb.x, orb.y, r + 13, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = C.orbRisk;
-      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.strokeStyle = `rgba(255, 93, 122, ${0.45 + 0.25 * Math.sin(orb.pulse * 2)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, r + 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = 'bold 16px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('3x', orb.x, orb.y - r - 12);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(4, 6, 16, 0.9)';
+      ctx.strokeText('3x', orb.x, orb.y - r - 24);
+      ctx.fillStyle = C.orbRisk;
+      ctx.fillText('3x', orb.x, orb.y - r - 24);
     }
   }
+}
+
+// The wisp closest to an orb — the one that makes it a risk orb.
+function nearestWisp(world, orb) {
+  let best = null;
+  let bestD = Infinity;
+  for (const wisp of world.wisps) {
+    const d = Math.hypot(wisp.x - orb.x, wisp.y - orb.y);
+    if (d < bestD) { bestD = d; best = wisp; }
+  }
+  return best;
 }
 
 function drawWisps(ctx, world) {
@@ -263,7 +295,12 @@ function drawPopups(ctx, world) {
   ctx.textAlign = 'center';
   for (const pop of world.popups) {
     ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
-    ctx.font = 'bold 18px system-ui, sans-serif';
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    // Dark outline first so the text survives the lantern glow and
+    // the particle bursts behind it.
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(4, 6, 16, 0.9)';
+    ctx.strokeText(pop.text, pop.x, pop.y);
     ctx.fillStyle = pop.color;
     ctx.fillText(pop.text, pop.x, pop.y);
   }
@@ -382,6 +419,9 @@ function drawTitle(ctx, world) {
   ctx.font = '18px system-ui, sans-serif';
   ctx.fillText('Gather light orbs. Dodge and shoot the shadow wisps.', W / 2, 340);
   ctx.fillText('Orbs beside a wisp pay TRIPLE. Clear each wave, pick an upgrade, survive.', W / 2, 368);
+  ctx.fillStyle = C.text;
+  ctx.font = 'bold 18px system-ui, sans-serif';
+  ctx.fillText('Each wave has a bonus contract — finish it for +150.', W / 2, 396);
   ctx.fillStyle = C.text;
   ctx.font = 'bold 20px system-ui, sans-serif';
   const blink = 0.6 + 0.4 * Math.sin(world.time * 4);
