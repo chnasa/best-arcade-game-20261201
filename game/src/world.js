@@ -140,7 +140,8 @@ function buildSpawnQueue(world, number) {
   for (let i = 0; i < count; i++) {
     let type = 'chaser';
     const roll = world.rng();
-    if (number >= 3 && roll < 0.25) type = 'orbiter';
+    if (number >= 3 && roll < 0.15) type = 'dasher';
+    else if (number >= 3 && roll < 0.35) type = 'orbiter';
     else if (number >= 2 && roll < 0.55) type = 'weaver';
     queue.push(type);
   }
@@ -167,6 +168,12 @@ function spawnWisp(world, type) {
     orbitAngle: angle(world.rng),
     orbitRadius: range(world.rng, 110, 190),
     flash: 0,
+    // Dasher cycle: stalk (drift) -> telegraph (aim line, 0.7s) ->
+    // lunge (fast straight dash) -> stalk again.
+    dasherState: 'stalk',
+    dasherTimer: range(world.rng, 0.8, 1.6),
+    lungeX: 0,
+    lungeY: 0,
   });
 }
 
@@ -490,6 +497,38 @@ function updateWisps(world, dt) {
       const sway = Math.sin(wisp.wobble) * 0.9;
       wisp.vx += ((dx / d) * 0.7 + px * sway) * speed * dt * 3;
       wisp.vy += ((dy / d) * 0.7 + py * sway) * speed * dt * 3;
+    } else if (wisp.type === 'dasher') {
+      // Stalk slowly, freeze to aim (telegraph), then lunge straight
+      // at where the player was when the telegraph started.
+      wisp.dasherTimer -= dt;
+      if (wisp.dasherState === 'stalk') {
+        wisp.vx += (dx / d) * 60 * dt * 3;
+        wisp.vy += (dy / d) * 60 * dt * 3;
+        if (wisp.dasherTimer <= 0) {
+          wisp.dasherState = 'telegraph';
+          wisp.dasherTimer = CONFIG.wisp.dasherTelegraphSeconds;
+          wisp.lungeX = dx / d;
+          wisp.lungeY = dy / d;
+          wisp.vx = 0;
+          wisp.vy = 0;
+        }
+      } else if (wisp.dasherState === 'telegraph') {
+        wisp.vx = 0;
+        wisp.vy = 0;
+        if (wisp.dasherTimer <= 0) {
+          wisp.dasherState = 'lunge';
+          wisp.dasherTimer = CONFIG.wisp.dasherLungeSeconds;
+        }
+      } else { // lunge
+        wisp.vx = wisp.lungeX * CONFIG.wisp.dasherLungeSpeed;
+        wisp.vy = wisp.lungeY * CONFIG.wisp.dasherLungeSpeed;
+        if (wisp.dasherTimer <= 0) {
+          wisp.dasherState = 'stalk';
+          wisp.dasherTimer = range(world.rng, 1.2, 2.0);
+          wisp.vx = 0;
+          wisp.vy = 0;
+        }
+      }
     } else {
       // Orbiter: circles its centre, which itself drifts at the player.
       wisp.orbitCentre.x += (dx / d) * 34 * dt;

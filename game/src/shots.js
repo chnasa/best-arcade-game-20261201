@@ -41,6 +41,10 @@ function scatterWisps(world, specs) {
       orbitAngle: range(world.rng, 0, Math.PI * 2),
       orbitRadius: range(world.rng, 110, 190),
       flash: 0,
+      dasherState: 'stalk',
+      dasherTimer: 1.0,
+      lungeX: 0,
+      lungeY: 0,
     });
   }
 }
@@ -84,46 +88,74 @@ function shotStart(world) {
   world.time = 8.0;
   world.best = 1250;
   world.player.x = CONFIG.width / 2;
-  world.player.y = 430;
+  world.player.y = 590;
   world.player.aim = -Math.PI / 2;
-  scatterOrbs(world, 7);
-  scatterWisps(world, ['chaser', 'weaver', 'chaser']);
+  scatterOrbs(world, 12);
+  scatterWisps(world, ['chaser', 'weaver', 'chaser', 'orbiter', 'weaver', 'dasher']);
+  // Keep the title text block clear: any orb/wisp that landed on
+  // the subtitle lines is pushed to the left/right margin instead.
+  // The rect is generous because a risk orb's "3x" label sits ~40px
+  // above the orb itself and can strike a line the orb clears.
+  for (const list of [world.orbs, world.wisps]) {
+    for (const e of list) {
+      if (e.x > 350 && e.x < 930 && e.y > 230 && e.y < 470) {
+        e.x = e.x < 640 ? 170 : 1110;
+      }
+    }
+  }
 }
 
-// Mid-action, wave 2: score and combo on the board, a contract in
-// progress, wisps closing in, bolts in flight, one orb sitting in
-// the red 3x ring beside a wisp.
+// Mid-action, wave 3: score and combo on the board, a contract in
+// progress, wisps closing in, bolts in flight, orbs everywhere —
+// the frame must read as a fight already happening, not a calm arena.
 function shotPlay(world) {
   startRun(world);
   world.time = 42.6;
-  world.wave = 2;
+  world.wave = 3;
   world.score = 1250;
   world.combo = 3;
   world.comboTimer = 1.8;
   world.comboBest = 3;
   world.lives = 3;
   world.waveState = 'fighting';
-  world.spawnQueue = ['weaver', 'chaser'];
+  world.spawnQueue = ['weaver', 'chaser', 'dasher'];
   world.contract = CONFIG.contracts[1];
   world.contractProgress = 5;
-  world.player.x = 430;
-  world.player.y = 380;
+  world.player.x = 340;
+  world.player.y = 440;
   world.player.vx = 120;
   world.player.vy = -40;
   world.player.aim = 0.5;
   world.banner = null;
-  scatterOrbs(world, 8);
-  // Force one orb to sit inside a wisp's risk ring: the 3x moment.
-  if (world.wisps.length === 0) scatterWisps(world, ['chaser', 'weaver', 'chaser', 'orbiter', 'chaser', 'weaver']);
+  scatterOrbs(world, 16);
+  // Ten wisps of four types, one dasher frozen mid-telegraph so its
+  // aim line shows in the shot.
+  scatterWisps(world, ['chaser', 'weaver', 'chaser', 'orbiter', 'chaser', 'weaver', 'dasher', 'orbiter', 'weaver', 'chaser']);
+  const dasher = world.wisps.find((w) => w.type === 'dasher');
+  if (dasher) {
+    dasher.dasherState = 'telegraph';
+    dasher.dasherTimer = 0.5;
+  }
   const anchor = world.wisps[1];
   world.orbs[0].x = anchor.x + 60;
   world.orbs[0].y = anchor.y + 30;
-  scatterBolts(world, 3);
-  scatterParticles(world, 10, 700, 300);
+  scatterBolts(world, 8);
+  scatterParticles(world, 22, 700, 300);
+  scatterParticles(world, 14, 950, 480);
   world.popups.push({
     x: 700, y: 300,
     text: '+90 x3', life: 0.7, maxLife: 0.9,
     color: CONFIG.colours.lanternCore,
+  });
+  world.popups.push({
+    x: 950, y: 480,
+    text: '+25', life: 0.6, maxLife: 0.9,
+    color: CONFIG.colours.text,
+  });
+  world.popups.push({
+    x: 430, y: 300,
+    text: '+150', life: 0.8, maxLife: 0.9,
+    color: CONFIG.colours.good,
   });
 }
 
@@ -148,7 +180,18 @@ function shotUpgrade(world) {
     CONFIG.upgrades[2],
   ];
   world.hoverCard = 1;
-  scatterOrbs(world, 4);
+  scatterOrbs(world, 8);
+  scatterWisps(world, ['weaver', 'chaser', 'orbiter']);
+  scatterParticles(world, 12, 640, 200);
+  // Keep the three cards clean: anything that landed on the card
+  // band is pushed above or below it, never onto a card.
+  for (const list of [world.orbs, world.wisps]) {
+    for (const e of list) {
+      if (e.x > 140 && e.x < 1140 && e.y > 230 && e.y < 460) {
+        e.y = e.y < 345 ? 170 : 600;
+      }
+    }
+  }
 }
 
 // Game over: final score, cause, tip, and the run's stats.
@@ -173,8 +216,9 @@ function shotGameOver(world) {
     cause: 'wisp',
     tip: CONFIG.deathTips.wisp,
   };
-  scatterWisps(world, ['chaser', 'weaver', 'chaser']);
-  scatterParticles(world, 18, 640, 360);
+  scatterWisps(world, ['chaser', 'weaver', 'chaser', 'dasher', 'orbiter']);
+  scatterOrbs(world, 6);
+  scatterParticles(world, 30, 640, 360);
 }
 
 const SHOTS = { start: shotStart, play: shotPlay, upgrade: shotUpgrade, gameover: shotGameOver };

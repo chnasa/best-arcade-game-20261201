@@ -19,12 +19,15 @@ function starsFor(seed) {
   if (!starfields.has(seed)) {
     const rng = makeRng(seed * 7919 + 13);
     const stars = [];
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 280; i++) {
       stars.push({
         x: range(rng, 0, W),
         y: range(rng, 0, H),
-        r: range(rng, 0.6, 2.2),
+        r: range(rng, 0.8, 3.0),
         twinkle: range(rng, 0, Math.PI * 2),
+        // Most stars are pale blue-white; a few are warm gold or teal
+        // so the field reads as coloured light, not grey dust.
+        color: rng() < 0.72 ? '#dfe6ff' : rng() < 0.5 ? '#ffd76a' : '#7ee2d8',
       });
     }
     starfields.set(seed, stars);
@@ -38,6 +41,9 @@ export function drawWorld(ctx, world, view) {
   drawBackground(ctx, world);
   drawOrbs(ctx, world);
   drawWisps(ctx, world);
+  // Risk rings + 3x labels sit ABOVE the wisps so a wisp can never
+  // cover a label (R2 note: one label was half-hidden behind a wisp).
+  drawRiskMarkers(ctx, world);
   drawBolts(ctx, world);
   if (world.player.alive) drawPlayer(ctx, world);
   drawParticles(ctx, world);
@@ -65,34 +71,77 @@ export function drawWorld(ctx, world, view) {
 }
 
 function drawBackground(ctx, world) {
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  // Rich indigo-to-violet gradient: no broad patch of near-black
+  // may survive anywhere in the frame.
+  const grad = ctx.createLinearGradient(0, 0, W * 0.25, H);
   grad.addColorStop(0, C.backgroundTop);
+  grad.addColorStop(0.55, '#3a2070');
   grad.addColorStop(1, C.backgroundBottom);
   ctx.fillStyle = grad;
   ctx.fillRect(-20, -20, W + 40, H + 40);
-  // Faint nebula blobs, fixed positions so they never distract.
-  ctx.fillStyle = 'rgba(80, 70, 160, 0.10)';
-  ctx.beginPath(); ctx.ellipse(240, 150, 260, 130, 0.4, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(1050, 560, 300, 150, -0.3, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(60, 120, 160, 0.08)';
-  ctx.beginPath(); ctx.ellipse(980, 130, 220, 110, 0.2, 0, Math.PI * 2); ctx.fill();
+  // Wide coloured light washes: violet centre, teal low-left,
+  // warm orange high-right — the arena reads as lit space.
+  const centre = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, 620);
+  centre.addColorStop(0, 'rgba(124, 58, 237, 0.30)');
+  centre.addColorStop(1, 'rgba(124, 58, 237, 0)');
+  ctx.fillStyle = centre;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+  const teal = ctx.createRadialGradient(180, 620, 0, 180, 620, 420);
+  teal.addColorStop(0, 'rgba(45, 190, 170, 0.22)');
+  teal.addColorStop(1, 'rgba(45, 190, 170, 0)');
+  ctx.fillStyle = teal;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+  const ember = ctx.createRadialGradient(1120, 90, 0, 1120, 90, 380);
+  ember.addColorStop(0, 'rgba(255, 150, 60, 0.20)');
+  ember.addColorStop(1, 'rgba(255, 150, 60, 0)');
+  ctx.fillStyle = ember;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+  // Nebula blobs with soft radial falloff — flat fills read as
+  // solid plates, gradients read as coloured light.
+  softBlob(ctx, 240, 150, 280, 140, 0.4, 'rgba(139, 92, 246, 0.34)');
+  softBlob(ctx, 1050, 560, 320, 160, -0.3, 'rgba(139, 92, 246, 0.34)');
+  softBlob(ctx, 980, 130, 230, 120, 0.2, 'rgba(45, 190, 170, 0.30)');
+  softBlob(ctx, 180, 560, 240, 130, -0.2, 'rgba(45, 190, 170, 0.30)');
+  softBlob(ctx, 640, 90, 260, 90, 0, 'rgba(255, 150, 60, 0.24)');
+  softBlob(ctx, 1150, 330, 180, 110, 0.5, 'rgba(255, 150, 60, 0.24)');
   for (const star of starsFor(world.seed)) {
-    const a = 0.35 + 0.3 * Math.sin(world.time * 1.5 + star.twinkle);
-    ctx.globalAlpha = Math.max(0.08, a);
-    ctx.fillStyle = '#cdd6ff';
+    const a = 0.55 + 0.4 * Math.sin(world.time * 1.5 + star.twinkle);
+    ctx.globalAlpha = Math.max(0.25, a);
+    ctx.fillStyle = star.color;
     ctx.beginPath();
     ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // Soft vignette so the edges stay framed without going black.
+  const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, H * 0.95);
+  vig.addColorStop(0, 'rgba(10, 8, 32, 0)');
+  vig.addColorStop(1, 'rgba(10, 8, 32, 0.28)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+}
+
+function softBlob(ctx, x, y, rx, ry, rot, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.scale(rx, ry);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawArenaEdge(ctx) {
   ctx.strokeStyle = C.arenaEdge;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 4;
   ctx.strokeRect(18, 18, W - 36, H - 36);
-  ctx.strokeStyle = 'rgba(255, 215, 106, 0.25)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255, 215, 106, 0.45)';
+  ctx.lineWidth = 2;
   ctx.strokeRect(24, 24, W - 48, H - 48);
 }
 
@@ -101,53 +150,65 @@ function drawOrbs(ctx, world) {
     const risky = orbIsRisky(world, orb);
     const pulse = 1 + 0.12 * Math.sin(orb.pulse);
     const r = orb.radius * pulse;
-    const glow = ctx.createRadialGradient(orb.x, orb.y, 0, orb.x, orb.y, r * 4);
-    glow.addColorStop(0, risky ? 'rgba(255, 93, 122, 0.55)' : 'rgba(255, 233, 168, 0.5)');
+    const glow = ctx.createRadialGradient(orb.x, orb.y, 0, orb.x, orb.y, r * 4.5);
+    glow.addColorStop(0, risky ? 'rgba(255, 93, 122, 0.7)' : 'rgba(255, 233, 168, 0.65)');
     glow.addColorStop(1, 'rgba(255, 233, 168, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(orb.x, orb.y, r * 4, 0, Math.PI * 2);
+    ctx.arc(orb.x, orb.y, r * 4.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = risky ? C.orbRisk : C.orb;
     ctx.beginPath();
     ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2);
     ctx.fill();
+    // Thick bright rim so the orb reads at thumbnail size.
+    ctx.strokeStyle = risky ? '#ff8ba0' : 'rgba(255, 248, 224, 0.9)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.fillStyle = '#fff8e0';
     ctx.beginPath();
     ctx.arc(orb.x - r * 0.25, orb.y - r * 0.25, r * 0.4, 0, Math.PI * 2);
     ctx.fill();
-    if (risky) {
-      // Connector to the nearest wisp: the ring alone says "danger",
-      // the line says WHY this orb pays triple — it sits beside a wisp.
-      const near = nearestWisp(world, orb);
-      if (near) {
-        ctx.strokeStyle = 'rgba(255, 93, 122, 0.45)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(orb.x, orb.y);
-        ctx.lineTo(near.x, near.y);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = `rgba(255, 93, 122, ${0.75 + 0.25 * Math.sin(orb.pulse * 2)})`;
-      ctx.lineWidth = 4;
+  }
+}
+
+// Risk markers, drawn AFTER the wisps so nothing can cover them:
+// connector line to the nearest wisp, double red ring, bold "3x".
+function drawRiskMarkers(ctx, world) {
+  for (const orb of world.orbs) {
+    if (!orbIsRisky(world, orb)) continue;
+    const pulse = 1 + 0.12 * Math.sin(orb.pulse);
+    const r = orb.radius * pulse;
+    const near = nearestWisp(world, orb);
+    if (near) {
+      ctx.strokeStyle = 'rgba(255, 93, 122, 0.55)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(orb.x, orb.y, r + 13, 0, Math.PI * 2);
+      ctx.moveTo(orb.x, orb.y);
+      ctx.lineTo(near.x, near.y);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(255, 93, 122, ${0.45 + 0.25 * Math.sin(orb.pulse * 2)})`;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.arc(orb.x, orb.y, r + 20, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.font = 'bold 16px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(4, 6, 16, 0.9)';
-      ctx.strokeText('3x', orb.x, orb.y - r - 24);
-      ctx.fillStyle = C.orbRisk;
-      ctx.fillText('3x', orb.x, orb.y - r - 24);
     }
+    ctx.strokeStyle = `rgba(255, 93, 122, ${0.75 + 0.25 * Math.sin(orb.pulse * 2)})`;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(orb.x, orb.y, r + 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 93, 122, ${0.45 + 0.25 * Math.sin(orb.pulse * 2)})`;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.arc(orb.x, orb.y, r + 22, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = 'bold 18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(4, 6, 16, 0.9)';
+    ctx.strokeText('3x', orb.x, orb.y - r - 26);
+    ctx.fillStyle = C.orbRisk;
+    ctx.fillText('3x', orb.x, orb.y - r - 26);
   }
 }
 
@@ -164,51 +225,78 @@ function nearestWisp(world, orb) {
 
 function drawWisps(ctx, world) {
   for (const wisp of world.wisps) {
+    const r = wisp.radius;
     const squash = 1 + 0.08 * Math.sin(wisp.wobble * 2);
+    // Dasher telegraph: a bright dashed aim line at the player while
+    // it winds up, so the lunge is readable before it happens.
+    if (wisp.type === 'dasher' && wisp.dasherState === 'telegraph') {
+      const p = world.player;
+      ctx.strokeStyle = 'rgba(255, 77, 109, 0.75)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(wisp.x, wisp.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(255, 77, 109, ${0.6 + 0.4 * Math.sin(world.time * 16)})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(wisp.x, wisp.y, r + 12, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // Outer haze.
-    const haze = ctx.createRadialGradient(wisp.x, wisp.y, 0, wisp.x, wisp.y, wisp.radius * 3);
-    haze.addColorStop(0, 'rgba(139, 92, 246, 0.5)');
+    const haze = ctx.createRadialGradient(wisp.x, wisp.y, 0, wisp.x, wisp.y, r * 3);
+    haze.addColorStop(0, wisp.type === 'dasher' ? 'rgba(255, 77, 109, 0.55)' : 'rgba(139, 92, 246, 0.55)');
     haze.addColorStop(1, 'rgba(139, 92, 246, 0)');
     ctx.fillStyle = haze;
     ctx.beginPath();
-    ctx.arc(wisp.x, wisp.y, wisp.radius * 3, 0, Math.PI * 2);
+    ctx.arc(wisp.x, wisp.y, r * 3, 0, Math.PI * 2);
     ctx.fill();
     // Body: a wobbling shadow blob.
     ctx.save();
     ctx.translate(wisp.x, wisp.y);
     ctx.scale(squash, 1 / squash);
-    ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : '#5b21b6';
+    ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : wisp.type === 'dasher' ? '#a4133c' : '#5b21b6';
     ctx.beginPath();
-    ctx.arc(0, 0, wisp.radius, 0, Math.PI * 2);
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : C.wispBody;
+    ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : wisp.type === 'dasher' ? '#ff4d6d' : C.wispBody;
     ctx.beginPath();
-    ctx.arc(0, -2, wisp.radius * 0.78, 0, Math.PI * 2);
+    ctx.arc(0, -2, r * 0.78, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+    // Thick rim so the silhouette reads at thumbnail size.
+    ctx.strokeStyle = wisp.type === 'dasher' ? 'rgba(255, 120, 140, 0.9)' : 'rgba(196, 141, 255, 0.8)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(wisp.x, wisp.y, r, 0, Math.PI * 2);
+    ctx.stroke();
     // Eyes: two red dots that always face the player.
     const p = world.player;
     const aim = Math.atan2(p.y - wisp.y, p.x - wisp.x);
-    const ex = Math.cos(aim) * 4;
-    const ey = Math.sin(aim) * 4;
+    const ex = Math.cos(aim) * r * 0.2;
+    const ey = Math.sin(aim) * r * 0.2;
+    const eyeOff = r * 0.4;
+    const eyeR = Math.max(4, r * 0.22);
     ctx.fillStyle = C.wispEye;
     ctx.beginPath();
-    ctx.arc(wisp.x - 6 + ex, wisp.y - 3 + ey, 3.2, 0, Math.PI * 2);
-    ctx.arc(wisp.x + 6 + ex, wisp.y - 3 + ey, 3.2, 0, Math.PI * 2);
+    ctx.arc(wisp.x - eyeOff + ex, wisp.y - r * 0.18 + ey, eyeR, 0, Math.PI * 2);
+    ctx.arc(wisp.x + eyeOff + ex, wisp.y - r * 0.18 + ey, eyeR, 0, Math.PI * 2);
     ctx.fill();
     // Type marker: weavers trail, orbiters ring.
     if (wisp.type === 'weaver') {
-      ctx.strokeStyle = 'rgba(255, 77, 109, 0.6)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255, 77, 109, 0.7)';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(wisp.x, wisp.y, wisp.radius + 6, wisp.wobble, wisp.wobble + 1.2);
+      ctx.arc(wisp.x, wisp.y, r + 8, wisp.wobble, wisp.wobble + 1.2);
       ctx.stroke();
     } else if (wisp.type === 'orbiter') {
-      ctx.strokeStyle = 'rgba(255, 77, 109, 0.45)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255, 77, 109, 0.55)';
+      ctx.lineWidth = 3;
       ctx.setLineDash([4, 5]);
       ctx.beginPath();
-      ctx.arc(wisp.x, wisp.y, wisp.radius + 6, 0, Math.PI * 2);
+      ctx.arc(wisp.x, wisp.y, r + 8, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -217,17 +305,22 @@ function drawWisps(ctx, world) {
 
 function drawBolts(ctx, world) {
   for (const bolt of world.bolts) {
-    const glow = ctx.createRadialGradient(bolt.x, bolt.y, 0, bolt.x, bolt.y, bolt.radius * 3);
-    glow.addColorStop(0, 'rgba(255, 233, 168, 0.8)');
+    const glow = ctx.createRadialGradient(bolt.x, bolt.y, 0, bolt.x, bolt.y, bolt.radius * 4);
+    glow.addColorStop(0, 'rgba(255, 233, 168, 0.9)');
     glow.addColorStop(1, 'rgba(255, 233, 168, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(bolt.x, bolt.y, bolt.radius * 3, 0, Math.PI * 2);
+    ctx.arc(bolt.x, bolt.y, bolt.radius * 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = C.bullet;
     ctx.beginPath();
     ctx.arc(bolt.x, bolt.y, bolt.radius, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(bolt.x, bolt.y, bolt.radius, 0, Math.PI * 2);
+    ctx.stroke();
   }
 }
 
@@ -236,19 +329,37 @@ function drawPlayer(ctx, world) {
   // Blink while invulnerable so the player can read the safe window.
   if (p.invuln > 0 && Math.floor(world.time * 12) % 2 === 0) return;
   const flicker = 1 + 0.06 * Math.sin(world.time * 9);
-  // Lantern glow, the brightest thing on screen.
-  const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 90 * flicker);
-  glow.addColorStop(0, 'rgba(255, 181, 46, 0.55)');
-  glow.addColorStop(0.5, 'rgba(255, 181, 46, 0.18)');
+  // Motion trail: fading lantern ghosts along the velocity, so the
+  // ship reads as moving even in a frozen screenshot.
+  const speed = Math.hypot(p.vx, p.vy);
+  if (speed > 40) {
+    const nx = p.vx / speed;
+    const ny = p.vy / speed;
+    for (let i = 1; i <= 3; i++) {
+      const tx = p.x - nx * i * 26;
+      const ty = p.y - ny * i * 26;
+      ctx.fillStyle = `rgba(255, 181, 46, ${0.22 - i * 0.05})`;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 20 - i * 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Lantern glow, the brightest thing on screen — wider than before
+  // so the ship is findable at a glance in a thumbnail.
+  const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 150 * flicker);
+  glow.addColorStop(0, 'rgba(255, 181, 46, 0.7)');
+  glow.addColorStop(0.5, 'rgba(255, 181, 46, 0.25)');
   glow.addColorStop(1, 'rgba(255, 181, 46, 0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, 90 * flicker, 0, Math.PI * 2);
+  ctx.arc(p.x, p.y, 150 * flicker, 0, Math.PI * 2);
   ctx.fill();
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(p.aim);
-  // Hull: a small lantern-shaped ship pointing at the aim.
+  // Hull, drawn ~1.8x the old size: a lantern-shaped ship that
+  // cannot be mistaken for an orb at any zoom.
+  ctx.scale(1.8, 1.8);
   ctx.fillStyle = C.lanternHull;
   ctx.beginPath();
   ctx.moveTo(20, 0);
@@ -259,7 +370,7 @@ function drawPlayer(ctx, world) {
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = '#8a6d2f';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.5;
   ctx.stroke();
   // Flame core.
   ctx.fillStyle = C.lanternCore;
@@ -406,11 +517,60 @@ function drawBanner(ctx, world) {
 // ---- overlays ----------------------------------------------------------------
 
 function drawTitle(ctx, world) {
-  ctx.fillStyle = 'rgba(4, 6, 16, 0.72)';
+  // Light overlay only — the bright arena must stay visible behind
+  // the title, or the cover reads as a black screen with text.
+  ctx.fillStyle = 'rgba(20, 12, 52, 0.42)';
   ctx.fillRect(0, 0, W, H);
+  // Light rays fanning up from the lantern below the title.
+  const lx = world.player.x;
+  const ly = world.player.y;
+  for (let i = -3; i <= 3; i++) {
+    const a = -Math.PI / 2 + i * 0.22;
+    const ex = lx + Math.cos(a) * 420;
+    const ey = ly + Math.sin(a) * 420;
+    const ray = ctx.createLinearGradient(lx, ly, ex, ey);
+    ray.addColorStop(0, 'rgba(255, 215, 106, 0.20)');
+    ray.addColorStop(1, 'rgba(255, 215, 106, 0)');
+    ctx.fillStyle = ray;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(ex - 26, ey);
+    ctx.lineTo(ex + 26, ey);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Decorative ring of glowing orbs and wisps around the WHOLE
+  // title block (not just the wordmark), so no ring piece can land
+  // on a line of text. Phase-offset so nothing sits dead-centre
+  // top/bottom, where the player lantern lives.
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    const rx = W / 2 + Math.cos(a) * 520;
+    const ry = 380 + Math.sin(a) * 230;
+    if (i % 3 === 2) {
+      ctx.fillStyle = 'rgba(139, 92, 246, 0.5)';
+      ctx.beginPath(); ctx.arc(rx, ry, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8b5cf6';
+      ctx.beginPath(); ctx.arc(rx, ry, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff4d6d';
+      ctx.beginPath(); ctx.arc(rx - 6, ry - 3, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx + 6, ry - 3, 3.5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      const og = ctx.createRadialGradient(rx, ry, 0, rx, ry, 30);
+      og.addColorStop(0, 'rgba(255, 233, 168, 0.7)');
+      og.addColorStop(1, 'rgba(255, 233, 168, 0)');
+      ctx.fillStyle = og;
+      ctx.beginPath(); ctx.arc(rx, ry, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffe9a8';
+      ctx.beginPath(); ctx.arc(rx, ry, 11, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   ctx.textAlign = 'center';
   ctx.fillStyle = C.lanternCore;
   ctx.font = 'bold 76px system-ui, sans-serif';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(20, 8, 48, 0.85)';
+  ctx.strokeText('VOID LANTERN', W / 2, 250);
   ctx.fillText('VOID LANTERN', W / 2, 250);
   ctx.fillStyle = C.text;
   ctx.font = 'bold 22px system-ui, sans-serif';
@@ -439,7 +599,7 @@ function drawTitle(ctx, world) {
 }
 
 function drawUpgrade(ctx, world) {
-  ctx.fillStyle = 'rgba(4, 6, 16, 0.78)';
+  ctx.fillStyle = 'rgba(20, 12, 52, 0.52)';
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.fillStyle = C.lanternCore;
@@ -482,7 +642,7 @@ function drawUpgrade(ctx, world) {
 }
 
 function drawGameOver(ctx, world) {
-  ctx.fillStyle = 'rgba(4, 6, 16, 0.8)';
+  ctx.fillStyle = 'rgba(20, 12, 52, 0.52)';
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.fillStyle = C.danger;

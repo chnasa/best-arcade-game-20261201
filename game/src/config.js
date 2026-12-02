@@ -11,13 +11,13 @@ export const CONFIG = {
   arenaMargin: 36,
 
   player: {
-    radius: 16,
+    radius: 22,
     accel: 2400,
     maxSpeed: 340,
     drag: 3.2,
     fireCooldown: 0.22,
     bulletSpeed: 620,
-    bulletRadius: 5,
+    bulletRadius: 7,
     startLives: 3,
     maxLives: 5,
     invulnerableSeconds: 2.0,
@@ -25,21 +25,24 @@ export const CONFIG = {
   },
 
   orb: {
-    radius: 9,
+    radius: 13,
     baseValue: 10,
     riskValue: 30,
-    riskDistance: 130,
+    riskDistance: 150,
     spawnInterval: 1.1,
-    maxAlive: 14,
+    maxAlive: 18,
     drift: 26,
     lifetime: 14,
   },
 
   wisp: {
-    radius: 15,
+    radius: 22,
     chaserSpeed: 92,
     weaverSpeed: 120,
     orbiterSpeed: 150,
+    dasherLungeSpeed: 460,
+    dasherTelegraphSeconds: 0.7,
+    dasherLungeSeconds: 0.35,
     killValue: 25,
     spawnEdge: 30,
     // Wisps arrive in staged bursts so a wave reads as a pattern,
@@ -90,9 +93,9 @@ export const CONFIG = {
   },
 
   colours: {
-    backgroundTop: '#070a18',
-    backgroundBottom: '#0d1026',
-    arenaEdge: '#232a4d',
+    backgroundTop: '#2a1a63',
+    backgroundBottom: '#4d2378',
+    arenaEdge: '#6b5ce7',
     lanternCore: '#ffd76a',
     lanternGlow: '#ffb52e',
     lanternHull: '#f4e3b2',
