@@ -176,9 +176,17 @@ function drawOrbs(ctx, world) {
 
 // Risk markers, drawn AFTER the wisps so nothing can cover them:
 // connector line to the nearest wisp, double red ring, bold "3x".
+// The "3x" TEXT is drawn only on the six risk orbs nearest the
+// player — the rings + connector lines alone mark the rest, so the
+// red labels stop dominating the frame (R3 panel: ~11 labels).
 function drawRiskMarkers(ctx, world) {
-  for (const orb of world.orbs) {
-    if (!orbIsRisky(world, orb)) continue;
+  const risky = world.orbs.filter((orb) => orbIsRisky(world, orb));
+  const labelled = new Set(risky
+    .map((orb) => ({ orb, d: Math.hypot(orb.x - world.player.x, orb.y - world.player.y) }))
+    .sort((a, b) => (a.d - b.d) || (a.orb.x - b.orb.x) || (a.orb.y - b.orb.y))
+    .slice(0, 6)
+    .map(({ orb }) => orb));
+  for (const orb of risky) {
     const pulse = 1 + 0.12 * Math.sin(orb.pulse);
     const r = orb.radius * pulse;
     const near = nearestWisp(world, orb);
@@ -202,6 +210,7 @@ function drawRiskMarkers(ctx, world) {
     ctx.arc(orb.x, orb.y, r + 22, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (!labelled.has(orb)) continue;
     ctx.font = 'bold 18px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 5;
@@ -228,19 +237,28 @@ function drawWisps(ctx, world) {
     const r = wisp.radius;
     const squash = 1 + 0.08 * Math.sin(wisp.wobble * 2);
     // Dasher telegraph: a bright dashed aim line at the player while
-    // it winds up, so the lunge is readable before it happens.
+    // it winds up, so the lunge is readable before it happens. The
+    // line is drawn twice — a wide soft under-stroke, then a thick
+    // dashed core — so it stays visibly heavier than the thin 3x
+    // connector lines even at thumbnail size (R3 panel fix).
     if (wisp.type === 'dasher' && wisp.dasherState === 'telegraph') {
       const p = world.player;
-      ctx.strokeStyle = 'rgba(255, 77, 109, 0.75)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([8, 8]);
+      ctx.strokeStyle = 'rgba(255, 77, 109, 0.30)';
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(wisp.x, wisp.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 77, 109, 0.95)';
+      ctx.lineWidth = 6;
+      ctx.setLineDash([12, 9]);
       ctx.beginPath();
       ctx.moveTo(wisp.x, wisp.y);
       ctx.lineTo(p.x, p.y);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.strokeStyle = `rgba(255, 77, 109, ${0.6 + 0.4 * Math.sin(world.time * 16)})`;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.arc(wisp.x, wisp.y, r + 12, 0, Math.PI * 2);
       ctx.stroke();
@@ -253,33 +271,64 @@ function drawWisps(ctx, world) {
     ctx.beginPath();
     ctx.arc(wisp.x, wisp.y, r * 3, 0, Math.PI * 2);
     ctx.fill();
-    // Body: a wobbling shadow blob.
-    ctx.save();
-    ctx.translate(wisp.x, wisp.y);
-    ctx.scale(squash, 1 / squash);
-    ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : wisp.type === 'dasher' ? '#a4133c' : '#5b21b6';
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : wisp.type === 'dasher' ? '#ff4d6d' : C.wispBody;
-    ctx.beginPath();
-    ctx.arc(0, -2, r * 0.78, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    // Thick rim so the silhouette reads at thumbnail size.
-    ctx.strokeStyle = wisp.type === 'dasher' ? 'rgba(255, 120, 140, 0.9)' : 'rgba(196, 141, 255, 0.8)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(wisp.x, wisp.y, r, 0, Math.PI * 2);
-    ctx.stroke();
-    // Eyes: two red dots that always face the player.
+    // Body: a wobbling shadow blob — except the dasher, which is a
+    // red arrowhead pointing at the player, so the fourth enemy type
+    // reads as a different shape at a glance, not another purple
+    // circle (R3 panel fix).
+    if (wisp.type === 'dasher') {
+      const aim = Math.atan2(world.player.y - wisp.y, world.player.x - wisp.x);
+      ctx.save();
+      ctx.translate(wisp.x, wisp.y);
+      ctx.rotate(aim);
+      ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : '#ff4d6d';
+      ctx.strokeStyle = '#2b0210';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.35, 0);
+      ctx.lineTo(-r * 0.9, -r * 0.85);
+      ctx.lineTo(-r * 0.45, 0);
+      ctx.lineTo(-r * 0.9, r * 0.85);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : '#a4133c';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.8, 0);
+      ctx.lineTo(-r * 0.5, -r * 0.45);
+      ctx.lineTo(-r * 0.2, 0);
+      ctx.lineTo(-r * 0.5, r * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.translate(wisp.x, wisp.y);
+      ctx.scale(squash, 1 / squash);
+      ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : '#5b21b6';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = wisp.flash > 0 ? '#ffffff' : C.wispBody;
+      ctx.beginPath();
+      ctx.arc(0, -2, r * 0.78, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      // Thick rim so the silhouette reads at thumbnail size.
+      ctx.strokeStyle = 'rgba(196, 141, 255, 0.8)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(wisp.x, wisp.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Eyes: two dots that always face the player — white on the
+    // red dasher so they read on its body, red on the purple wisps.
     const p = world.player;
     const aim = Math.atan2(p.y - wisp.y, p.x - wisp.x);
     const ex = Math.cos(aim) * r * 0.2;
     const ey = Math.sin(aim) * r * 0.2;
     const eyeOff = r * 0.4;
     const eyeR = Math.max(4, r * 0.22);
-    ctx.fillStyle = C.wispEye;
+    ctx.fillStyle = wisp.type === 'dasher' ? '#ffffff' : C.wispEye;
     ctx.beginPath();
     ctx.arc(wisp.x - eyeOff + ex, wisp.y - r * 0.18 + ey, eyeR, 0, Math.PI * 2);
     ctx.arc(wisp.x + eyeOff + ex, wisp.y - r * 0.18 + ey, eyeR, 0, Math.PI * 2);
@@ -354,13 +403,27 @@ function drawPlayer(ctx, world) {
   ctx.beginPath();
   ctx.arc(p.x, p.y, 150 * flicker, 0, Math.PI * 2);
   ctx.fill();
+  // White halo ring around the ship: a hard light edge that no
+  // yellow orb can blend into, so the lantern stays findable even
+  // where orbs crowd it (R3 panel fix).
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 38, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 44, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(p.aim);
   // Hull, drawn ~1.8x the old size: a lantern-shaped ship that
-  // cannot be mistaken for an orb at any zoom.
+  // cannot be mistaken for an orb at any zoom. A thick dark
+  // outline is stroked first so the gold hull edge never melts
+  // into the lantern glow or a neighbouring orb.
   ctx.scale(1.8, 1.8);
-  ctx.fillStyle = C.lanternHull;
   ctx.beginPath();
   ctx.moveTo(20, 0);
   ctx.lineTo(-10, -12);
@@ -368,6 +431,10 @@ function drawPlayer(ctx, world) {
   ctx.lineTo(-16, 6);
   ctx.lineTo(-10, 12);
   ctx.closePath();
+  ctx.strokeStyle = '#12081f';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.fillStyle = C.lanternHull;
   ctx.fill();
   ctx.strokeStyle = '#8a6d2f';
   ctx.lineWidth = 2.5;

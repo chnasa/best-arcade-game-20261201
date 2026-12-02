@@ -121,8 +121,8 @@ function shotPlay(world) {
   world.spawnQueue = ['weaver', 'chaser', 'dasher'];
   world.contract = CONFIG.contracts[1];
   world.contractProgress = 5;
-  world.player.x = 340;
-  world.player.y = 440;
+  world.player.x = 640;
+  world.player.y = 600;
   world.player.vx = 120;
   world.player.vy = -40;
   world.player.aim = 0.5;
@@ -133,12 +133,33 @@ function shotPlay(world) {
   scatterWisps(world, ['chaser', 'weaver', 'chaser', 'orbiter', 'chaser', 'weaver', 'dasher', 'orbiter', 'weaver', 'chaser']);
   const dasher = world.wisps.find((w) => w.type === 'dasher');
   if (dasher) {
+    // Park the dasher in the open upper-right arena with a long,
+    // clear aim line down to the player — the telegraph must read
+    // at thumbnail size, not hide inside the orb cluster.
+    dasher.x = 920;
+    dasher.y = 280;
     dasher.dasherState = 'telegraph';
     dasher.dasherTimer = 0.5;
+    // Keep the other wisps from piling onto the dasher's spot.
+    for (const w of world.wisps) {
+      if (w !== dasher && Math.hypot(w.x - dasher.x, w.y - dasher.y) < 70) {
+        w.x = Math.min(CONFIG.width - 120, Math.max(120, w.x + 140));
+        w.y = Math.min(CONFIG.height - 120, Math.max(120, w.y - 90));
+      }
+    }
   }
   const anchor = world.wisps[1];
   world.orbs[0].x = anchor.x + 60;
   world.orbs[0].y = anchor.y + 30;
+  // Clear a pocket around the player: any orb that landed within
+  // 150px of the ship is shoved sideways so no yellow orb can sit
+  // on top of the lantern and camouflage it.
+  for (const orb of world.orbs) {
+    if (Math.hypot(orb.x - world.player.x, orb.y - world.player.y) < 150) {
+      orb.x = Math.min(CONFIG.width - 90, Math.max(90,
+        orb.x + (orb.x < world.player.x ? -210 : 210)));
+    }
+  }
   scatterBolts(world, 8);
   scatterParticles(world, 22, 700, 300);
   scatterParticles(world, 14, 950, 480);
